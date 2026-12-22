@@ -15,16 +15,9 @@ export async function sendTorrentToDownloader(
   const metadataStore = useMetadataStore();
 
   // 预处理自定义输入
-  // [mine] 单个种子推送且有副标题时，savePath 的 <...> 直接用副标题替换、不弹框（"/" 换成全角，避免被当成子目录）；
-  //        拿不到副标题才回落到原来的 prompt
-  const singleSubTitle = torrentItems.length === 1 ? (torrentItems[0].subTitle ?? "").replaceAll("/", "／").trim() : "";
-  for (const key of ["savePath", "label"] as (keyof typeof addTorrentOptions)[]) {
+  // [mine] savePath 的 <...> 不再弹框，留到下面按种子用副标题替换（"/" 换成全角，避免被当成子目录）
+  for (const key of ["label"] as (keyof typeof addTorrentOptions)[]) {
     if ((addTorrentOptions[key] as string).includes("<...>")) {
-      if (key === "savePath" && singleSubTitle) {
-        // @ts-ignore
-        addTorrentOptions[key] = (addTorrentOptions[key] as string).replace("<...>", singleSubTitle);
-        continue;
-      }
       // 此处允许空字符 ""， 但不允许用户取消（即取消动态替换操作则认为取消推送任务）
       const userInput = prompt(`请输入替换 ${key} 中的 <...> 的内容：`);
       if (userInput !== null) {
@@ -56,6 +49,16 @@ export async function sendTorrentToDownloader(
   for (const torrent of torrentItems) {
     const realAddTorrentOptions: Partial<CAddTorrentOptions> = { ...addTorrentOptions };
 
+    // [mine] savePath 的 <...> 用该种子自己的副标题替换；拿不到副标题就不推，报错
+    if (realAddTorrentOptions.savePath?.includes("<...>")) {
+      const subTitle = (torrent.subTitle ?? "").replaceAll("/", "／").trim();
+      if (!subTitle) {
+        runtimeStore.showSnackbar(`[${torrent.title}] 未获取到副标题，已中止推送`, { color: "error" });
+        promises.push(Promise.resolve({ downloadStatus: "failed" } as const));
+        continue;
+      }
+      realAddTorrentOptions.savePath = realAddTorrentOptions.savePath.replace("<...>", subTitle);
+    }
     const replaceMap: Record<string, string> = {
       "torrent.title": torrent.title ?? "",
       "torrent.subTitle": torrent.subTitle ?? "",
