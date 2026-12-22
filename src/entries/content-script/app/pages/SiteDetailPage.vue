@@ -13,6 +13,7 @@ import { copyTextToClipboard, doKeywordSearch, siteInstance } from "../utils.ts"
 import SpeedDialBtn from "../components/SpeedDialBtn.vue";
 import TorrentFavoriteDialog from "@/options/components/TorrentFavoriteDialog.vue";
 import { sendTorrentToDownloader } from "@/options/components/SentToDownloaderDialog/utils.ts";
+import { getMineBehaviorConfig } from "@/shared/remoteConfig.ts";
 
 const metadataStore = useMetadataStore();
 const runtimeStore = useRuntimeStore();
@@ -74,9 +75,11 @@ async function handleRemoteDownload(isDefaultSend = false, event?: MouseEvent) {
       }
     }
 
-    // [mine] 仅对 M-Team 详情页启用单下载器直推（不挂载弹窗、避免闪烁）；PTTime 等其他站点及按住 Shift/Alt 点击照常弹窗
+    // [mine] 仅对远程配置指定的直推站点（默认 mteam）启用单下载器直推（不挂载弹窗、避免闪烁）；PTTime 等其他站点及按住 Shift/Alt 点击照常弹窗
+    const mineConfig = await getMineBehaviorConfig();
     const forceDialog = Boolean(event?.shiftKey || event?.altKey);
-    if (!isDefaultSend && !forceDialog && ptdData.siteId === "mteam") {
+    const isDirectPushSite = Boolean(ptdData.siteId && mineConfig.directPushSites.includes(ptdData.siteId));
+    if (!isDefaultSend && !forceDialog && isDirectPushSite) {
       const onlyDownloader = enabledDownloadersBySite.value.length === 1 ? enabledDownloadersBySite.value[0] : null;
       if (onlyDownloader && (onlyDownloader.suggestFolders ?? []).length <= 1) {
         await sendTorrentToDownloader([torrent], onlyDownloader.id, {

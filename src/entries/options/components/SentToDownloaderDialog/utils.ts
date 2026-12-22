@@ -5,6 +5,7 @@ import { datePathTemplateVars, expandPathTemplate } from "@ptd/downloader/utils/
 import { useRuntimeStore } from "@/options/stores/runtime.ts";
 import { useMetadataStore } from "@/options/stores/metadata.ts";
 import { sendMessage } from "@/messages.ts";
+import { getMineBehaviorConfig } from "@/shared/remoteConfig.ts";
 
 // [mine] 清洗并按 UTF-8 字节截断目录名：规避 Windows/SMB 非法字符、控制字符、路径穿越和 btrfs 255 字节上限
 const SAVE_PATH_CHAR_MAP: Record<string, string> = {
@@ -55,6 +56,7 @@ export async function sendTorrentToDownloader(
 ): Promise<void> {
   const runtimeStore = useRuntimeStore();
   const metadataStore = useMetadataStore();
+  const mineConfig = await getMineBehaviorConfig();
 
   // 预处理自定义输入
   // [mine] savePath 的 <...> 不在这里弹框，留到下面模板展开之后按种子处理
@@ -116,9 +118,19 @@ export async function sendTorrentToDownloader(
     }
 
     // [mine] 先完成 $...$ 展开，再替换 savePath 里的 <...>（用回调规避 $& / $$ 转义及二次模板展开）
-    // 有副标题时自动清洗+截断填入；无副标题时弹窗让用户手动填写
+    // 有副标题时自动清洗+截断填入；无副标题时按远程配置策略处理（默认 prompt 弹框手填）
     if (realAddTorrentOptions.savePath?.includes("<...>")) {
-      let segment = sanitizeSavePathSegment(torrent.subTitle);
+      let segment = sanitizeSavePathSegment(torrent.subTitle, mineConfig.savePathMaxBytes);
+      if (!segment) {
+        if (mineConfig.emptySubTitleMode === "abort") {
+          runtimeStore.showSnackbar(`[${torrent.title}] 未获取到副标题，已中止推送`, { color: "error" });
+          handledFailureCount++;
+          continue;
+        }
+        if (mineConfig.emptySubTitleMode === "title") {
+          segment = sanitizeSavePathSegment(torrent.title, mineConfig.savePathMaxBytes);
+        }
+      }
       if (!segment) {
         const userInput = prompt(
           `[${torrent.title || "当前种子"}] 未获取到副标题，请输入保存目录名（留空则不建子目录）：`,
@@ -128,7 +140,7 @@ export async function sendTorrentToDownloader(
           continue;
         }
         if (userInput.trim() !== "") {
-          segment = sanitizeSavePathSegment(userInput);
+          segment = sanitizeSavePathSegment(userInput, mineConfig.savePathMaxBytes);
           if (!segment) {
             runtimeStore.showSnackbar(`[${torrent.title}] 输入的目录名不合法，已中止推送`, { color: "error" });
             handledFailureCount++;

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { strFromU8, unzipSync } from "fflate";
 import { nanoid } from "nanoid";
-import { ref, shallowRef, watch } from "vue";
+import { onMounted, ref, shallowRef, watch } from "vue";
 import { useThrottledRefHistory } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 
+import { sendMessage } from "@/messages.ts";
 import { useConfigStore } from "@/options/stores/config.ts";
+import { useRuntimeStore } from "@/options/stores/runtime.ts";
+import type { IRemoteConfigState } from "@/shared/remoteConfig.ts";
 import type { IPtppDumpUserInfo } from "@/shared/types.ts";
 
 import RestorePtppUserDataDialog from "./RestorePtppUserDataDialog.vue";
@@ -14,6 +17,39 @@ import { REPO_NAME } from "~/helper.ts";
 
 const { t } = useI18n();
 const configStore = useConfigStore();
+const runtimeStore = useRuntimeStore();
+
+// [mine] 远程配置同步状态与手动刷新
+const remoteConfigState = ref<IRemoteConfigState | null>(null);
+const isSyncingRemoteConfig = ref(false);
+
+async function refreshRemoteConfigState() {
+  remoteConfigState.value = await sendMessage("getRemoteConfigState", undefined).catch(() => null);
+}
+
+async function triggerRemoteConfigSync() {
+  if (isSyncingRemoteConfig.value) return;
+  isSyncingRemoteConfig.value = true;
+  try {
+    const state = await sendMessage("syncRemoteConfig", { force: true });
+    remoteConfigState.value = state;
+    if (state.lastStatus === "error") {
+      runtimeStore.showSnackbar(`远程配置同步失败：${state.lastError ?? "未知错误"}`, { color: "error" });
+    } else if (state.lastStatus === "unconfigured") {
+      runtimeStore.showSnackbar("当前构建未配置远程配置源", { color: "warning" });
+    } else {
+      runtimeStore.showSnackbar("远程配置已同步", { color: "success" });
+    }
+  } catch (e) {
+    runtimeStore.showSnackbar(`远程配置同步失败：${e instanceof Error ? e.message : String(e)}`, { color: "error" });
+  } finally {
+    isSyncingRemoteConfig.value = false;
+  }
+}
+
+onMounted(() => {
+  void refreshRemoteConfigState();
+});
 
 const showEncryptionKey = ref<boolean>(false);
 const encryptionKey = shallowRef<string>(configStore.backup.encryptionKey);
@@ -59,6 +95,38 @@ function randomEncryptionKey() {
 </script>
 
 <template>
+  <!-- [mine] 远程配置手动同步入口（仅当本地构建注入了远程配置源时显示） -->
+  <v-row v-if="remoteConfigState?.configured">
+    <v-col md="10" lg="8">
+      <v-label class="my-2">远程配置同步</v-label>
+      <v-alert class="mb-2" :type="remoteConfigState.lastStatus === 'error' ? 'error' : 'info'" variant="tonal">
+        <div>
+          状态：{{
+            remoteConfigState.lastStatus === "ok"
+              ? "已更新"
+              : remoteConfigState.lastStatus === "not_modified"
+                ? "已是最新"
+                : remoteConfigState.lastStatus === "error"
+                  ? `失败（${remoteConfigState.lastError ?? "未知错误"}）`
+                  : "待同步"
+          }}
+          <span v-if="remoteConfigState.lastSuccessAt">
+            （上次成功：{{ new Date(remoteConfigState.lastSuccessAt).toLocaleString() }}）
+          </span>
+        </div>
+      </v-alert>
+      <v-btn
+        color="primary"
+        prepend-icon="mdi-sync"
+        variant="elevated"
+        :loading="isSyncingRemoteConfig"
+        @click="triggerRemoteConfigSync"
+      >
+        立即同步远程配置
+      </v-btn>
+    </v-col>
+  </v-row>
+
   <v-row>
     <v-col md="10" lg="8">
       <v-label class="my-2">{{ t("ptppSettings.basicConfig") }}</v-label>

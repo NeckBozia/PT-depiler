@@ -5,9 +5,11 @@ import type {
   ISiteUserConfig,
   ITorrent,
   IUserInfo,
+  TSiteHost,
   TSiteID,
   getFaviconMetadata,
 } from "@ptd/site";
+import type { IRemoteConfigState } from "@/shared/remoteConfig.ts";
 import type {
   ISocialInformation,
   ISocialRecommendationItem,
@@ -158,6 +160,15 @@ interface ProtocolMap extends TMessageMap {
   getSearchResultSnapshotData(snapshotId: TSearchSnapshotKey): ISearchData;
   saveSearchResultSnapshotData(data: { snapshotId: TSearchSnapshotKey; data: ISearchData }): void;
   removeSearchResultSnapshotData(snapshotId: TSearchSnapshotKey): void;
+
+  /** [mine] 供后台远程配置同步后在 offscreen 重建站点域名/名称映射 */
+  buildSiteMapForSites(sites: Record<string, ISiteUserConfig>): {
+    siteHostMap: Record<TSiteHost, TSiteID>;
+    siteNameMap: Record<TSiteID, string>;
+  };
+  /** [mine] 手动触发/查询远程配置同步状态 */
+  syncRemoteConfig(options?: { force?: boolean }): IRemoteConfigState;
+  getRemoteConfigState(): IRemoteConfigState;
 
   // 2.3 下载器、下载历史 ( utils/download )
   getDownloaderConfig(downloaderId: string): IDownloaderMetadata;

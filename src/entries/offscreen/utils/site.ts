@@ -4,9 +4,11 @@ import {
   getDefinedSiteMetadata,
   getFavicon,
   getFaviconMetadata,
+  getHostFromUrl,
   getSite as createSiteInstance,
   NO_IMAGE,
   type ISiteUserConfig,
+  type TSiteHost,
   type TSiteID,
   checkSiteMetadataAllow,
 } from "@ptd/site";
@@ -52,6 +54,29 @@ export async function getSiteUserConfig(siteId: TSiteID, flush = false) {
 }
 
 onMessage("getSiteUserConfig", async ({ data: { siteId, flush } }) => await getSiteUserConfig(siteId, flush));
+
+// [mine] 供后台远程配置同步后重建 siteHostMap / siteNameMap（getDefinedSiteMetadata 会自动解码 ROT13 域名）
+onMessage("buildSiteMapForSites", async ({ data: sites }) => {
+  const siteHostMap: Record<TSiteHost, TSiteID> = {};
+  const siteNameMap: Record<TSiteID, string> = {};
+  for (const [siteId, siteConfig] of Object.entries(sites)) {
+    const id = siteId as TSiteID;
+    const meta = await getDefinedSiteMetadata(id).catch(() => null);
+    siteNameMap[id] = siteConfig?.merge?.name || meta?.name || id;
+    const candidateUrls = [
+      siteConfig?.url,
+      ...(siteConfig?.merge?.urls ?? meta?.urls ?? []),
+      ...(siteConfig?.merge?.legacyUrls ?? meta?.legacyUrls ?? []),
+      ...(siteConfig?.merge?.trackerUrls ?? meta?.trackerUrls ?? []),
+    ];
+    for (const u of candidateUrls) {
+      if (typeof u === "string" && u.length > 0) {
+        siteHostMap[getHostFromUrl(u)] = id;
+      }
+    }
+  }
+  return { siteHostMap, siteNameMap };
+});
 
 onMessage("getSiteList", async () => {
   const metadata = (await sendMessage("getExtStorage", "metadata")) as IMetadataPiniaStorageSchema;
