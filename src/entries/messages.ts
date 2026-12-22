@@ -164,6 +164,8 @@ interface ProtocolMap extends TMessageMap {
   getDownloaderVersion(downloaderId: string): string;
   getDownloaderStatus(downloaderId: string): TorrentClientStatus;
   getTorrentDownloadLink(torrent: ITorrent): string;
+  /** [mine] 取种子副标题（M-Team 详情页走接口补全） */
+  getTorrentSubTitle(torrent: ITorrent): string;
   getTorrentInfoForVerification(torrent: ITorrent): ITorrentInfoForVerification;
 
   getClientTorrents(downloaderId: string): CTorrent[];

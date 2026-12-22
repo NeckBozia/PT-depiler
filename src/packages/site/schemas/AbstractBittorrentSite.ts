@@ -836,6 +836,14 @@ export default class BittorrentSite {
   }
 
   /**
+   * [mine] 返回种子副标题。详情页解析不到副标题的站点（如 M-Team）可覆写本方法从接口补全。
+   * @param torrent
+   */
+  public async getTorrentSubTitle(torrent: ITorrent): Promise<string> {
+    return torrent.subTitle ?? "";
+  }
+
+  /**
    * 使用该方法返回种子文件的下载配置
    * @param torrent
    */

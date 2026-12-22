@@ -34,6 +34,11 @@ async function parseDetailPage() {
   runtimeStore.search.searchPlanKey = "all";
   runtimeStore.search.searchKey = parsedResult?.title ?? "";
 
+  // [mine] 详情页解析不到副标题时，向站点补取（失败不影响推送）
+  if (!parsedResult.subTitle) {
+    parsedResult.subTitle = await sendMessage("getTorrentSubTitle", parsedResult).catch(() => "");
+  }
+
   return parsedResult!;
 }
 

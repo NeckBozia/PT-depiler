@@ -15,10 +15,12 @@ export async function sendTorrentToDownloader(
   const metadataStore = useMetadataStore();
 
   // 预处理自定义输入
+  // [mine] 单个种子推送时，savePath 的 <...> 输入框预填副标题（"/" 换成全角，避免被当成子目录）
+  const singleSubTitle = torrentItems.length === 1 ? (torrentItems[0].subTitle ?? "").replaceAll("/", "／") : "";
   for (const key of ["savePath", "label"] as (keyof typeof addTorrentOptions)[]) {
     if ((addTorrentOptions[key] as string).includes("<...>")) {
       // 此处允许空字符 ""， 但不允许用户取消（即取消动态替换操作则认为取消推送任务）
-      const userInput = prompt(`请输入替换 ${key} 中的 <...> 的内容：`);
+      const userInput = prompt(`请输入替换 ${key} 中的 <...> 的内容：`, key === "savePath" ? singleSubTitle : "");
       if (userInput !== null) {
         // @ts-ignore
         addTorrentOptions[key] = (addTorrentOptions[key] as string).replace("<...>", userInput.trim());

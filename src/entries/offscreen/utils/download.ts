@@ -114,6 +114,12 @@ export async function getTorrentDownloadLink(torrent: ITorrent) {
 
 onMessage("getTorrentDownloadLink", async ({ data: torrent }) => await getTorrentDownloadLink(torrent));
 
+// [mine]
+onMessage("getTorrentSubTitle", async ({ data: torrent }) => {
+  const site = await getSiteInstance<"public">(torrent.site);
+  return await site.getTorrentSubTitle(torrent);
+});
+
 export async function getTorrentInfoForVerification(torrent: ITorrent) {
   const downloadUrl = await getTorrentDownloadLink(torrent);
   const siteInstance = await getSiteInstance<"public">(torrent.site);

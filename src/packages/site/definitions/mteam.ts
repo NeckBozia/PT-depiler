@@ -902,4 +902,28 @@ export default class MTeam extends PrivateSite {
     });
     return data.data;
   }
+
+  // [mine] 详情页 selectors 不解析副标题，这里走 /api/torrent/detail 取 smallDescr
+  public override async getTorrentSubTitle(torrent: ITorrent): Promise<string> {
+    if (torrent.subTitle) {
+      return torrent.subTitle;
+    }
+
+    const torrentId =
+      torrent.id ||
+      [torrent.link, torrent.url]
+        .map((candidate) => (candidate ? extractTorrentIdFromUrl(candidate) : undefined))
+        .find(Boolean);
+    if (!torrentId) {
+      return "";
+    }
+
+    const { data } = await this.request<IMTeamRawResp<{ smallDescr?: string }>>({
+      method: "POST",
+      url: "/api/torrent/detail",
+      data: { id: torrentId },
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return (data.data?.smallDescr ?? "").trim();
+  }
 }
