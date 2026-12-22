@@ -141,17 +141,6 @@ function dialogEnter() {
     sendToDownloader();
   } else {
     restoreAddTorrentOptions(); // 先重置所有选项，然后如果需要则从uiStore中获取历史情况
-
-    // [mine] 只有一个启用的下载器且建议目录不超过一个时，不再让用户选，直接推送
-    const onlyDownloader =
-      sortedEnabledDownloadersBySite.value.length === 1 ? sortedEnabledDownloadersBySite.value[0] : null;
-    if (onlyDownloader && (onlyDownloader.suggestFolders ?? []).length <= 1) {
-      quickSendToClient.value = true;
-      restoreAddTorrentOptions(onlyDownloader);
-      quickSendToDownloader(onlyDownloader, onlyDownloader.suggestFolders?.[0] ?? "");
-      return;
-    }
-
     quickSendToClient.value = configStore.download.useQuickSendToClient;
 
     // 如果不是快速发送到客户端模式，则尝试设置默认下载器

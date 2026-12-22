@@ -12,6 +12,7 @@ import { copyTextToClipboard, doKeywordSearch, siteInstance } from "../utils.ts"
 
 import SpeedDialBtn from "../components/SpeedDialBtn.vue";
 import TorrentFavoriteDialog from "@/options/components/TorrentFavoriteDialog.vue";
+import { sendTorrentToDownloader } from "@/options/components/SentToDownloaderDialog/utils.ts";
 
 const metadataStore = useMetadataStore();
 const runtimeStore = useRuntimeStore();
@@ -34,15 +35,11 @@ async function parseDetailPage() {
   runtimeStore.search.searchPlanKey = "all";
   runtimeStore.search.searchKey = parsedResult?.title ?? "";
 
-  // [mine] 详情页解析不到副标题时，向站点补取（失败不影响推送）
-  if (!parsedResult.subTitle) {
-    parsedResult.subTitle = await sendMessage("getTorrentSubTitle", parsedResult).catch(() => "");
-  }
-
   return parsedResult!;
 }
 
 const remoteDownloadDialogData = useRemoteDownloadDialogData();
+const isRemoteDownloading = ref(false);
 
 function handleLinkCopy() {
   parseDetailPage()
@@ -57,14 +54,51 @@ function handleLinkCopy() {
     .catch(() => {});
 }
 
-function handleRemoteDownload(isDefaultSend = false) {
-  parseDetailPage()
-    .then((torrent) => {
-      remoteDownloadDialogData.torrents = [torrent];
-      remoteDownloadDialogData.isDefaultSend = isDefaultSend;
-      remoteDownloadDialogData.show = true;
-    })
-    .catch(() => {});
+async function handleRemoteDownload(isDefaultSend = false, event?: MouseEvent) {
+  if (isRemoteDownloading.value) {
+    return;
+  }
+
+  isRemoteDownloading.value = true;
+  try {
+    const torrent = await parseDetailPage();
+
+    // [mine] 仅在推送且 M-Team 详情页 DOM 未取到副标题时调接口兜底；接口报错直接透传并中止，不吞错
+    if (ptdData.siteId === "mteam" && !torrent.subTitle) {
+      try {
+        torrent.subTitle = await sendMessage("getTorrentSubTitle", torrent);
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        runtimeStore.showSnackbar(`[${torrent.title}] 获取副标题失败，已中止推送：${reason}`, { color: "error" });
+        return;
+      }
+    }
+
+    // [mine] 仅对 M-Team 详情页启用单下载器直推（不挂载弹窗、避免闪烁）；PTTime 等其他站点及按住 Shift/Alt 点击照常弹窗
+    const forceDialog = Boolean(event?.shiftKey || event?.altKey);
+    if (!isDefaultSend && !forceDialog && ptdData.siteId === "mteam") {
+      const onlyDownloader = enabledDownloadersBySite.value.length === 1 ? enabledDownloadersBySite.value[0] : null;
+      if (onlyDownloader && (onlyDownloader.suggestFolders ?? []).length <= 1) {
+        await sendTorrentToDownloader([torrent], onlyDownloader.id, {
+          localDownload: true,
+          addAtPaused: !(onlyDownloader.feature?.DefaultAutoStart ?? true),
+          savePath: onlyDownloader.suggestFolders?.[0] ?? "",
+          label: "",
+          uploadSpeedLimit: 0,
+          advanceAddTorrentOptions: { ...onlyDownloader.advanceAddTorrentOptions },
+        });
+        return;
+      }
+    }
+
+    remoteDownloadDialogData.torrents = [torrent];
+    remoteDownloadDialogData.isDefaultSend = isDefaultSend;
+    remoteDownloadDialogData.show = true;
+  } catch {
+    // parseDetailPage 失败时已在内部提示
+  } finally {
+    isRemoteDownloading.value = false;
+  }
 }
 
 function handleSearch() {
@@ -108,19 +142,21 @@ function handleFavorite() {
   <SpeedDialBtn
     key="download"
     :disabled="enabledDownloadersBySite.length === 0"
+    :loading="isRemoteDownloading"
     color="light-blue"
     icon="mdi-cloud-download"
     :title="t('contentScript.pushTo')"
-    @click="() => handleRemoteDownload()"
+    @click="(e: MouseEvent) => handleRemoteDownload(false, e)"
   />
   <SpeedDialBtn
     key="download_default"
     v-if="metadataStore.defaultDownloader?.id"
     :disabled="enabledDownloadersBySite.length === 0"
+    :loading="isRemoteDownloading"
     color="light-blue"
     icon="mdi-download"
     :title="t('contentScript.pushToDefault')"
-    @click="handleRemoteDownload(true)"
+    @click="(e: MouseEvent) => handleRemoteDownload(true, e)"
   />
   <SpeedDialBtn
     key="search"

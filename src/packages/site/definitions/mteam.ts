@@ -515,6 +515,10 @@ export const siteMetadata: ISiteMetadata = {
           { name: "replace", args: ['" - Powered by mTorrent', ""] },
         ],
       },
+      // [mine] 详情页优先从 DOM 读取副标题，读不到时由 getTorrentSubTitle 走接口兜底
+      subTitle: {
+        selector: ["div:has(> h2) + div > p.text-mt-gray-4", "p.text-mt-gray-4.leading-\\[1\\.425\\]"],
+      },
       link: { text: "" },
     },
   },
@@ -716,6 +720,11 @@ export default class MTeam extends PrivateSite {
       torrent.link ||= torrent.url;
     }
 
+    // [mine] 防止纯数字副标题被 getFieldData 转成 number
+    if (torrent.subTitle != null) {
+      torrent.subTitle = String(torrent.subTitle).trim();
+    }
+
     return torrent;
   }
 
@@ -903,10 +912,10 @@ export default class MTeam extends PrivateSite {
     return data.data;
   }
 
-  // [mine] 详情页 selectors 不解析副标题，这里走 /api/torrent/detail 取 smallDescr
+  // [mine] 详情页 DOM 未取到副标题时，走 /api/torrent/detail 取 smallDescr（接口异常直接抛出，与真为空区分）
   public override async getTorrentSubTitle(torrent: ITorrent): Promise<string> {
-    if (torrent.subTitle) {
-      return torrent.subTitle;
+    if (torrent.subTitle != null && String(torrent.subTitle).trim() !== "") {
+      return String(torrent.subTitle).trim();
     }
 
     const torrentId =
@@ -915,7 +924,7 @@ export default class MTeam extends PrivateSite {
         .map((candidate) => (candidate ? extractTorrentIdFromUrl(candidate) : undefined))
         .find(Boolean);
     if (!torrentId) {
-      return "";
+      throw new Error("无法解析 M-Team 种子 ID");
     }
 
     const { data } = await this.request<IMTeamRawResp<{ smallDescr?: string }>>({
@@ -924,6 +933,9 @@ export default class MTeam extends PrivateSite {
       data: { id: torrentId },
       headers: { "Content-Type": "multipart/form-data" },
     });
-    return (data.data?.smallDescr ?? "").trim();
+    if (data?.code !== "0" || !data.data) {
+      throw new Error(data?.message || `M-Team 详情接口返回异常 (code=${data?.code ?? "unknown"})`);
+    }
+    return (data.data.smallDescr ?? "").trim();
   }
 }
